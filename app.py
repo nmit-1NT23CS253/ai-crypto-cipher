@@ -4,15 +4,14 @@ from google.genai import errors
 import os
 from dotenv import load_dotenv
 
-# 1. Setup environment and Client
 load_dotenv()
-api_key = os.getenv("GEMINI_API_KEY")
-client = genai.Client(api_key=api_key)
+# Initializing the latest 2026 SDK client
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 app = Flask(__name__)
 
+
 def caesar_cipher(text, shift):
-    """Encodes text by shifting characters."""
     result = ""
     for char in text:
         if char.isalpha():
@@ -22,64 +21,65 @@ def caesar_cipher(text, shift):
             result += char
     return result
 
+
+def vigenere_cipher(text, key):
+    result = ""
+    key = key.lower()
+    key_index = 0
+    for char in text:
+        if char.isalpha():
+            start = ord('A') if char.isupper() else ord('a')
+            shift = ord(key[key_index % len(key)]) - ord('a')  # Key cycling
+            result += chr((ord(char) - start + shift) % 26 + start)
+            key_index += 1
+        else:
+            result += char
+    return result
+
+
 @app.route('/')
 def index():
     return render_template('index.html')
+
 
 @app.route('/encrypt', methods=['POST'])
 def handle_encryption():
     try:
         data = request.json
-        message = data.get("message", "")
-        # Ensure shift is a valid integer
-        try:
-            shift = int(data.get("shift", 3))
-        except (ValueError, TypeError):
-            shift = 3
+        msg, method, key_in = data.get("message", ""), data.get("method", "caesar"), data.get("key", "")
 
-        if not message:
-            return jsonify({"encrypted": "", "ai_analysis": "Please enter text."})
+        if not msg: return jsonify({"error": "No message"})
 
-        # Step 1: Encrypt locally
-        encrypted_text = caesar_cipher(message, shift)
+        # Logic for choosing cipher type
+        if method == "vigenere":
+            encrypted = vigenere_cipher(msg, str(key_in) if key_in else "key")
+            desc = "Vigenère (polyalphabetic)"
+        else:
+            shift = int(key_in) if str(key_in).isdigit() else 3
+            encrypted = caesar_cipher(msg, shift)
+            desc = "Caesar (fixed shift)"
 
-        # Step 2: Prepare AI Prompt
+        # Strict prompt for concise analysis
         prompt = (
-            f"Ciphertext: '{encrypted_text}'. This is a Caesar cipher. "
-            "Identify the shift key, decrypt it, and explain your logic."
+            f"Ciphertext: '{encrypted}'. Type: {desc}. "
+            "Break it. Provide ONLY: 1. Key, 2. Plaintext, 3. Brief Logic."
         )
 
-        # Step 3: Call Gemini with Fallback Logic
         try:
-            # Primary: Try the 2026 stable model
+            # Using the latest 2026 ultra-fast model
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=prompt
+                model="gemini-3.1-flash-lite",
+                contents=prompt,
+                config={'max_output_tokens': 100}  # Limits rambling
             )
-            ai_analysis = response.text
-        except errors.ClientError as e:
-            if "404" in str(e):
-                # Fallback: Try the 2.0 model if 2.5 isn't available in your region yet
-                try:
-                    response = client.models.generate_content(
-                        model="gemini-2.0-flash",
-                        contents=prompt
-                    )
-                    ai_analysis = response.text
-                except Exception as inner_e:
-                    ai_analysis = f"Model error: {str(inner_e)}"
-            elif "429" in str(e):
-                ai_analysis = "⚠️ Quota exceeded. Please wait 30 seconds."
-            else:
-                ai_analysis = f"⚠️ API Error: {str(e)}"
+            ai_out = response.text
+        except errors.ClientError:
+            ai_out = "⚠️ AI Busy. Try again in 30s."
 
-        return jsonify({
-            "encrypted": encrypted_text,
-            "ai_analysis": ai_analysis
-        })
-
+        return jsonify({"encrypted": encrypted, "ai_analysis": ai_out})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
 
 if __name__ == '__main__':
     app.run(debug=True)

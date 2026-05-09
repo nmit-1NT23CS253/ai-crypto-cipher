@@ -1,108 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Crypto Lab</title>
+    <meta charset="UTF-8"><title>AI Crypto Lab</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap');
-        .mono { font-family: 'Fira Code', monospace; }
-        .loader { border-top-color: #3b82f6; animation: spinner 1.5s linear infinite; }
-        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-    </style>
+    <style>.loader { border-top-color: #3b82f6; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }</style>
 </head>
 <body class="bg-slate-950 text-slate-200 min-h-screen flex items-center justify-center p-4">
+    <div class="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-xl shadow-2xl p-8">
+        <h1 class="text-xl font-bold text-blue-400 mb-6 text-center">🛡️ AI Cryptanalysis Lab</h1>
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-4 mb-6">
+            <input type="text" id="msg" class="md:col-span-3 bg-slate-800 p-3 rounded-lg outline-none" placeholder="Message...">
+            <select id="method" class="md:col-span-2 bg-slate-800 p-3 rounded-lg outline-none">
+                <option value="caesar">Caesar</option>
+                <option value="vigenere">Vigenère</option>
+            </select>
+            <input type="text" id="key" value="5" class="md:col-span-1 bg-slate-800 p-3 rounded-lg text-center outline-none">
+        </div>
+        <button onclick="process()" id="btn" class="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded-lg font-bold transition">Analyze Cipher</button>
 
-    <div class="max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
-        <!-- Header -->
-        <div class="bg-slate-800/50 p-6 border-b border-slate-800">
-            <h1 class="text-2xl font-bold text-blue-400 flex items-center gap-2">
-                <span>🔐</span> AI Cryptography Lab
-            </h1>
-            <p class="text-slate-400 text-sm">Encrypt messages locally and let Gemini attempt to crack them.</p>
+        <div id="loading" class="hidden flex flex-col items-center py-6">
+            <div class="loader rounded-full border-4 border-slate-700 h-8 w-8"></div>
         </div>
 
-        <div class="p-8 space-y-6">
-            <!-- Input Section -->
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div class="md:col-span-3">
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Message</label>
-                    <input type="text" id="msg"
-                        class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-                        placeholder="Type secret message here...">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Shift</label>
-                    <input type="number" id="shift" value="5"
-                        class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
-                </div>
+        <div id="results" class="hidden mt-6 space-y-4">
+            <div class="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                <p id="cipherOut" class="font-mono text-green-400 text-lg break-all"></p>
             </div>
-
-            <button onclick="process()" id="runBtn"
-                class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-lg transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-900/20">
-                Run AI Analysis
-            </button>
-
-            <!-- Results Section -->
-            <div id="results" class="hidden space-y-6 animate-in fade-in duration-500">
-                <hr class="border-slate-800">
-
-                <div class="bg-slate-950 rounded-xl p-6 border border-slate-800">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-green-500 mb-3">Encrypted Output (Ciphertext)</h3>
-                    <p id="cipherOut" class="mono text-2xl break-all text-green-400"></p>
-                </div>
-
-                <div class="bg-slate-800/30 rounded-xl p-6 border border-slate-800">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-blue-400 mb-3">Gemini Cracking Logic</h3>
-                    <div id="aiOut" class="text-slate-300 leading-relaxed whitespace-pre-wrap italic"></div>
-                </div>
-            </div>
-
-            <!-- Loading State -->
-            <div id="loading" class="hidden flex flex-col items-center py-10">
-                <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-700 h-12 w-12 mb-4"></div>
-                <p class="text-slate-400 animate-pulse">Gemini is analyzing patterns...</p>
-            </div>
+            <div id="aiOut" class="p-4 bg-slate-800/50 rounded-lg text-sm italic whitespace-pre-wrap"></div>
         </div>
     </div>
-
     <script>
         async function process() {
-            const msg = document.getElementById('msg').value;
-            const shift = document.getElementById('shift').value;
-            const btn = document.getElementById('runBtn');
-            const results = document.getElementById('results');
-            const loading = document.getElementById('loading');
-
-            if (!msg) return alert("Enter a message!");
-
-            // UI State Change
-            btn.disabled = true;
-            btn.classList.add('opacity-50', 'cursor-not-allowed');
-            results.classList.add('hidden');
-            loading.classList.remove('hidden');
-
+            const btn = document.getElementById('btn'), resDiv = document.getElementById('results'), load = document.getElementById('loading');
+            btn.disabled = true; resDiv.classList.add('hidden'); load.classList.remove('hidden');
             try {
                 const res = await fetch('/encrypt', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ message: msg, shift: shift })
+                    body: JSON.stringify({ message: document.getElementById('msg').value, method: document.getElementById('method').value, key: document.getElementById('key').value })
                 });
-
                 const data = await res.json();
-
                 document.getElementById('cipherOut').innerText = data.encrypted;
                 document.getElementById('aiOut').innerText = data.ai_analysis;
-
-                loading.classList.add('hidden');
-                results.classList.remove('hidden');
-            } catch (err) {
-                alert("Server error. Check PyCharm console.");
-            } finally {
-                btn.disabled = false;
-                btn.classList.remove('opacity-50', 'cursor-not-allowed');
-            }
+                load.classList.add('hidden'); resDiv.classList.remove('hidden');
+            } finally { btn.disabled = false; }
         }
     </script>
 </body>
